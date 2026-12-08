@@ -9,10 +9,15 @@ import { TextStyle } from '@tiptap/extension-text-style';
 import { Color } from '@tiptap/extension-color';
 import CodeBlock from '@tiptap/extension-code-block';
 import Link from '@tiptap/extension-link';
+import { Table } from '@tiptap/extension-table';
+import { TableRow } from '@tiptap/extension-table-row';
+import { TableHeader } from '@tiptap/extension-table-header';
+import { TableCell } from '@tiptap/extension-table-cell';
 import {
   Bold, Italic, List, ListOrdered, Heading1, Heading2,
   Quote, X, Save, Highlighter, Palette,
-  Maximize2, Minimize2, Code, Link as LinkIcon, Unlink
+  Maximize2, Minimize2, Code, Link as LinkIcon, Unlink,
+  Table as TableIcon, Trash2
 } from 'lucide-react';
 
 // Importeer de NodeSearchSelector
@@ -233,6 +238,47 @@ const CustomDrawing = Node.create({
     return ReactNodeViewRenderer(DrawingNodeView);
   },
 });
+const CustomTable = Table.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      'data-width': {
+        default: '100%',
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-width') || '100%',
+        renderHTML: (attributes: Record<string, any>) => ({
+          'data-width': attributes['data-width'] || '100%',
+        }),
+      },
+      'data-text-flow': {
+        default: 'below',
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-text-flow') || 'below',
+        renderHTML: (attributes: Record<string, any>) => ({
+          'data-text-flow': attributes['data-text-flow'] || 'below',
+        }),
+      },
+      'data-first-col-width': {
+        default: 'auto',
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-first-col-width') || 'auto',
+        renderHTML: (attributes: Record<string, any>) => ({
+          'data-first-col-width': attributes['data-first-col-width'] || 'auto',
+        }),
+      },
+    };
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'table',
+      {
+        ...HTMLAttributes,
+        'data-width': HTMLAttributes['data-width'] || '100%',
+        'data-text-flow': HTMLAttributes['data-text-flow'] || 'below',
+        'data-first-col-width': HTMLAttributes['data-first-col-width'] || 'auto',
+      },
+      0,
+    ];
+  },
+});
 // Custom Tiptap Link extension met 'data-object-id' ondersteuning
 const CustomLink = Link.extend({
   addAttributes() {
@@ -424,6 +470,8 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
   availableObjects = [],
 }) => {
   const [showLinkDialog, setShowLinkDialog] = useState(false);
+  const [showTableDialog, setShowTableDialog] = useState(false);
+  const [tableCols, setTableCols] = useState<number>(3);
   const [isMaximized, setIsMaximized] = useState(false);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [editingImageData, setEditingImageData] = useState<ImageModalData | null>(null);
@@ -431,6 +479,11 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
   const [isDrawingModalOpen, setIsDrawingModalOpen] = useState(false);
   const [currentDrawingSvg, setCurrentDrawingSvg] = useState<string>('');
   const [isEditingNode, setIsEditingNode] = useState(false);
+
+  const [isInTable, setIsInTable] = useState(false);
+  const [tableWidth, setTableWidth] = useState<string>('100%');
+  const [tableTextFlow, setTableTextFlow] = useState<'wrap' | 'below'>('below');
+  const [tableFirstColWidth, setTableFirstColWidth] = useState<string>('auto');
 
   const handleOpenAddImage = () => {
     setEditingImageData(null);
@@ -447,7 +500,7 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
     borderWidth: string;
   } | null>(null);
 
-const handleEditorDoubleClick = (event: React.MouseEvent) => {
+  const handleEditorDoubleClick = (event: React.MouseEvent) => {
     if (!editor) return;
 
     const target = event.target as HTMLElement;
@@ -469,13 +522,13 @@ const handleEditorDoubleClick = (event: React.MouseEvent) => {
 
       setCurrentDrawingSvg(svgContent);
       setEditingDrawingData({
-        width, 
-        layout, 
-        textFlow, 
-        caption, 
-        bgColor, 
-        hasBorder, 
-        borderColor, 
+        width,
+        layout,
+        textFlow,
+        caption,
+        bgColor,
+        hasBorder,
+        borderColor,
         borderWidth
       });
       setIsEditingNode(true);
@@ -497,6 +550,7 @@ const handleEditorDoubleClick = (event: React.MouseEvent) => {
       setIsImageModalOpen(true);
     }
   };
+
   const cleanHtmlForSave = (htmlContent: string): string => {
     const parser = new DOMParser();
     const doc = parser.parseFromString(htmlContent, 'text/html');
@@ -556,7 +610,35 @@ const handleEditorDoubleClick = (event: React.MouseEvent) => {
     setIsImageModalOpen(false);
   };
 
-const editor = useEditor({
+  const handleInsertTable = () => {
+    if (!editor) return;
+    const cols = Math.max(1, Math.min(12, Number(tableCols) || 3));
+
+    editor
+      .chain()
+      .focus()
+      .insertTable({ rows: 3, cols, withHeaderRow: true })
+      .run();
+
+    setShowTableDialog(false);
+  };
+
+  const handleChangeFirstColWidth = (newColWidth: string) => {
+    if (!editor) return;
+
+    editor
+      .chain()
+      .focus()
+      .updateAttributes('table', {
+        'data-first-col-width': newColWidth,
+      })
+      .run();
+
+    syncActiveTableDomAttrs(tableWidth, tableTextFlow, newColWidth);
+    setTableFirstColWidth(newColWidth);
+  };
+
+  const editor = useEditor({
     immediatelyRender: false,
     extensions: [
       StarterKit.configure({
@@ -576,6 +658,12 @@ const editor = useEditor({
           class: 'report-internal-link',
         },
       }),
+      CustomTable.configure({
+        resizable: false,
+      }),
+      TableRow,
+      TableHeader,
+      TableCell,
       Highlight.configure({ multicolor: true }),
       TextStyle,
       Color,
@@ -615,6 +703,30 @@ const editor = useEditor({
     }
   }, [initialValue, isOpen, editor]);
 
+  useEffect(() => {
+    if (!editor) return;
+
+    const syncTableState = () => {
+      const inTable = editor.isActive('table');
+      setIsInTable(inTable);
+
+      if (inTable) {
+        const attrs = editor.getAttributes('table');
+        setTableWidth(attrs['data-width'] || '100%');
+        setTableTextFlow(attrs['data-text-flow'] === 'wrap' ? 'wrap' : 'below');
+        setTableFirstColWidth(attrs['data-first-col-width'] || 'auto');
+      }
+    };
+
+    syncTableState();
+    editor.on('selectionUpdate', syncTableState);
+    editor.on('transaction', syncTableState);
+
+    return () => {
+      editor.off('selectionUpdate', syncTableState);
+      editor.off('transaction', syncTableState);
+    };
+  }, [editor]);
   if (!isOpen) return null;
 
   const handleSave = () => {
@@ -672,6 +784,62 @@ const editor = useEditor({
     if (editor) {
       editor.chain().focus().unsetLink().run();
     }
+  };
+  const syncActiveTableDomAttrs = (
+    width: string,
+    textFlow: 'wrap' | 'below',
+    firstColWidth: string
+  ) => {
+    if (!editor) return;
+    const { $from } = editor.state.selection;
+    for (let depth = $from.depth; depth > 0; depth--) {
+      const node = $from.node(depth);
+      if (node.type.name === 'table') {
+        const domNode = editor.view.nodeDOM($from.before(depth)) as HTMLElement | null;
+        const tableEl = domNode?.tagName === 'TABLE' ? domNode : domNode?.querySelector('table');
+        if (tableEl) {
+          tableEl.setAttribute('data-width', width);
+          tableEl.setAttribute('data-text-flow', textFlow);
+          tableEl.setAttribute('data-first-col-width', firstColWidth);
+        }
+        break;
+      }
+    }
+  };
+  const handleChangeTableWidth = (newWidth: string) => {
+    if (!editor) return;
+    const nextFlow: 'wrap' | 'below' = newWidth === '100%' ? 'below' : tableTextFlow;
+
+    editor
+      .chain()
+      .focus()
+      .updateAttributes('table', {
+        'data-width': newWidth,
+        'data-text-flow': nextFlow,
+      })
+      .run();
+    syncActiveTableDomAttrs(newWidth, nextFlow, tableFirstColWidth);
+
+    setTableWidth(newWidth);
+    setTableTextFlow(nextFlow);
+  };
+
+  const handleChangeTableTextFlow = (newFlow: 'wrap' | 'below') => {
+    if (!editor) return;
+    const nextWidth = newFlow === 'wrap' && tableWidth === '100%' ? '50%' : tableWidth;
+
+    editor
+      .chain()
+      .focus()
+      .updateAttributes('table', {
+        'data-width': nextWidth,
+        'data-text-flow': newFlow,
+      })
+      .run();
+    syncActiveTableDomAttrs(nextWidth, newFlow, tableFirstColWidth);
+
+    setTableWidth(nextWidth);
+    setTableTextFlow(newFlow);
   };
 
   const buttonStyle = (isActive: boolean) => ({
@@ -766,6 +934,7 @@ const editor = useEditor({
             <button
               onClick={() => {
                 setShowLinkDialog(!showLinkDialog);
+                setShowTableDialog(false);
               }}
               style={buttonStyle(editor.isActive('link'))}
               title="Link naar ander Object toevoegen"
@@ -817,6 +986,23 @@ const editor = useEditor({
             <button
               type="button"
               onClick={() => {
+                setShowTableDialog(!showTableDialog);
+                setShowLinkDialog(false);
+              }}
+              title="Tabel invoegen"
+              style={{
+                display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px',
+                background: showTableDialog ? '#e0f2fe' : '#ffffff',
+                border: '1px solid #cbd5e1', borderRadius: '4px',
+                color: '#0284c7', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 500
+              }}
+            >
+              <TableIcon size={15} />
+              <span>Tabel invoegen</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 if (editor) {
                   editor
                     .chain()
@@ -833,6 +1019,243 @@ const editor = useEditor({
               }}
             >
               ¶ Nieuwe alinea
+            </button>
+          </div>
+        )}
+
+        {/* Popover voor Tabel invoegen (Fase 1: alleen aantal kolommen) */}
+        {showTableDialog && (
+          <div style={{
+            padding: '10px 12px',
+            background: '#f1f5f9',
+            borderBottom: '1px solid #e2e8f0',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            fontSize: '0.85rem'
+          }}>
+            <label htmlFor="table-col-count" style={{ fontWeight: 600, color: '#334155' }}>
+              Aantal kolommen:
+            </label>
+            <input
+              id="table-col-count"
+              type="number"
+              min={1}
+              max={12}
+              value={tableCols}
+              onChange={(e) => setTableCols(Number(e.target.value))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleInsertTable();
+                }
+              }}
+              style={{
+                width: '70px',
+                padding: '4px 8px',
+                border: '1px solid #cbd5e1',
+                borderRadius: '4px',
+                background: '#ffffff',
+                color: '#0f172a'
+              }}
+            />
+            <button
+              type="button"
+              onClick={handleInsertTable}
+              style={{
+                padding: '5px 12px',
+                background: '#0284c7',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                fontWeight: 500
+              }}
+            >
+              Invoegen
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowTableDialog(false)}
+              style={{
+                padding: '5px 10px',
+                background: '#e2e8f0',
+                color: '#334155',
+                border: 'none',
+                borderRadius: '4px',
+                cursor: 'pointer'
+              }}
+            >
+              Annuleren
+            </button>
+          </div>
+        )}
+
+        {/* Contextuele Tabel Werkbalk (alleen zichtbaar wanneer cursor in een tabel staat) */}
+        {editor && isInTable && (
+          <div style={{
+            padding: '6px 12px',
+            background: '#e0f2fe',
+            borderBottom: '1px solid #bae6fd',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: '6px',
+            fontSize: '0.8rem',
+            color: '#0369a1'
+          }}>
+            <span style={{ fontWeight: 600, marginRight: '4px' }}>Tabel:</span>
+
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().addRowBefore().run()}
+              style={{ padding: '3px 8px', background: '#ffffff', border: '1px solid #7dd3fc', borderRadius: '4px', cursor: 'pointer', color: '#0369a1' }}
+              title="Rij erboven toevoegen"
+            >
+              + Rij boven
+            </button>
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().addRowAfter().run()}
+              style={{ padding: '3px 8px', background: '#ffffff', border: '1px solid #7dd3fc', borderRadius: '4px', cursor: 'pointer', color: '#0369a1' }}
+              title="Rij eronder toevoegen"
+            >
+              + Rij onder
+            </button>
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().deleteRow().run()}
+              style={{ padding: '3px 8px', background: '#ffffff', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', color: '#dc2626' }}
+              title="Huidige rij verwijderen"
+            >
+              − Rij
+            </button>
+
+            <div style={{ width: '1px', height: '16px', background: '#7dd3fc', margin: '0 2px' }} />
+
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().addColumnBefore().run()}
+              style={{ padding: '3px 8px', background: '#ffffff', border: '1px solid #7dd3fc', borderRadius: '4px', cursor: 'pointer', color: '#0369a1' }}
+              title="Kolom links toevoegen"
+            >
+              + Kolom links
+            </button>
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().addColumnAfter().run()}
+              style={{ padding: '3px 8px', background: '#ffffff', border: '1px solid #7dd3fc', borderRadius: '4px', cursor: 'pointer', color: '#0369a1' }}
+              title="Kolom rechts toevoegen"
+            >
+              + Kolom rechts
+            </button>
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().deleteColumn().run()}
+              style={{ padding: '3px 8px', background: '#ffffff', border: '1px solid #fca5a5', borderRadius: '4px', cursor: 'pointer', color: '#dc2626' }}
+              title="Huidige kolom verwijderen"
+            >
+              − Kolom
+            </button>
+
+            <div style={{ width: '1px', height: '16px', background: '#7dd3fc', margin: '0 2px' }} />
+
+            <button
+              type="button"
+              onClick={() => editor.chain().focus().toggleHeaderRow().run()}
+              style={{ padding: '3px 8px', background: '#ffffff', border: '1px solid #7dd3fc', borderRadius: '4px', cursor: 'pointer', color: '#0369a1' }}
+              title="Koprij aan/uit zetten"
+            >
+              Koprij aan/uit
+            </button>
+
+            <div style={{ width: '1px', height: '16px', background: '#7dd3fc', margin: '0 2px' }} />
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
+              <span>Breedte:</span>
+              <select
+                value={tableWidth}
+                onChange={(e) => handleChangeTableWidth(e.target.value)}
+                style={{
+                  padding: '2px 6px',
+                  background: '#ffffff',
+                  border: '1px solid #7dd3fc',
+                  borderRadius: '4px',
+                  color: '#0369a1',
+                  fontSize: '0.8rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <option value="25%">25%</option>
+                <option value="33%">33%</option>
+                <option value="50%">50%</option>
+                <option value="75%">75%</option>
+                <option value="100%">100%</option>
+              </select>
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
+              <span>1e kolom:</span>
+              <select
+                value={tableFirstColWidth}
+                onChange={(e) => handleChangeFirstColWidth(e.target.value)}
+                style={{
+                  padding: '2px 6px',
+                  background: '#ffffff',
+                  border: '1px solid #7dd3fc',
+                  borderRadius: '4px',
+                  color: '#0369a1',
+                  fontSize: '0.8rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <option value="auto">Gelijk</option>
+                <option value="6%">6%</option>
+                <option value="8%">8%</option>
+                <option value="10%">10%</option>
+                <option value="12%">12%</option>
+                <option value="15%">15%</option>
+                <option value="20%">20%</option>
+              </select>
+            </label>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
+              <span>Tekststroom:</span>
+              <select
+                value={tableTextFlow}
+                disabled={tableWidth === '100%'}
+                onChange={(e) => handleChangeTableTextFlow(e.target.value as 'wrap' | 'below')}
+                style={{
+                  padding: '2px 6px',
+                  background: tableWidth === '100%' ? '#f1f5f9' : '#ffffff',
+                  border: '1px solid #7dd3fc',
+                  borderRadius: '4px',
+                  color: tableWidth === '100%' ? '#64748b' : '#0369a1',
+                  fontSize: '0.8rem',
+                  cursor: tableWidth === '100%' ? 'not-allowed' : 'pointer'
+                }}
+              >
+                <option value="below">Below (eigen blok)</option>
+                <option value="wrap">Wrap (tekst ernaast)</option>
+              </select>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('Weet u zeker dat u de hele tabel wilt verwijderen?')) {
+                  editor.chain().focus().deleteTable().run();
+                }
+              }}
+              style={{
+                marginLeft: 'auto',
+                display: 'flex', alignItems: 'center', gap: '4px',
+                padding: '3px 8px', background: '#fee2e2', border: '1px solid #fca5a5',
+                borderRadius: '4px', cursor: 'pointer', color: '#b91c1c', fontWeight: 500
+              }}
+              title="Hele tabel verwijderen"
+            >
+              <Trash2 size={13} />
+              <span>Tabel verwijderen</span>
             </button>
           </div>
         )}

@@ -78,8 +78,7 @@ func (a *App) ScanMediaDirectory(dirPath string) ([]MediaImportItem, error) {
 	}
 
 	var items []MediaImportItem
-	var lastValidTime time.Time
-	hasPreviousTime := false
+
 
 	for _, entry := range entries {
 		if entry.IsDir() {
@@ -112,18 +111,16 @@ func (a *App) ScanMediaDirectory(dirPath string) ([]MediaImportItem, error) {
 		if isVideoExt(ext) {
 			mediaType = "VIDEO"
 		}
-
+		// In ScanMediaDirectory (vervang het if/else blok rond recordTime):
 		meta, recordTime, exact := a.extractMetadata(fullPath, originalExt)
 
 		if exact {
-			lastValidTime = recordTime
-			hasPreviousTime = true
-		} else if hasPreviousTime {
-			recordTime = lastValidTime
-			meta.Opnamedatum = recordTime.Format("2006-01-02T15:04:05.0000000Z")
+			a.logToUI("INFO", fmt.Sprintf("EXIF/Metadata datum gevonden voor %s: %s", entry.Name(), recordTime.Format("2006-01-02 15:04:05")))
 		} else {
-			recordTime = time.Now()
+			// Default terugvaldatum: 1-1-1900 00:00:00
+			recordTime = time.Date(1900, 1, 1, 0, 0, 0, 0, time.UTC)
 			meta.Opnamedatum = recordTime.Format("2006-01-02T15:04:05.0000000Z")
+			a.logToUI("WARN", fmt.Sprintf("Geen EXIF/Metadata voor %s. Default 1900-01-01 00:00:00 gebruikt.", entry.Name()))
 		}
 
 		year, week := recordTime.ISOWeek()
@@ -466,8 +463,8 @@ func (a *App) GetObjectsForSelect(filter string) ([]ObjectSelectItem, error) {
 
 // Helpers
 func isSupportedMedia(ext string) bool {
-	switch ext {
-	case ".jpg", ".jpeg", ".png", ".gif", ".mp4", ".mov", ".avi", ".mkv":
+	switch strings.ToLower(ext) {
+	case ".jpg", ".jpeg", ".jfif", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".mp4", ".mov", ".avi", ".mkv":
 		return true
 	default:
 		return false
@@ -541,21 +538,16 @@ func (a *App) extractMetadata(path string, origExt string) (MediaMetadataJSON, t
 }
 
 func (a *App) fallbackMetadata(path string, meta MediaMetadataJSON) (MediaMetadataJSON, time.Time, bool) {
+	// 1. Probeer datum uit bestandsnaam te halen (bijv. 20240122_140948_...)
 	if fileDate, ok := extractDateFromFileName(filepath.Base(path)); ok {
 		meta.Opnamedatum = fileDate.Format("2006-01-02T15:04:05.0000000Z")
 		return meta, fileDate, true
 	}
 
-	fi, err := os.Stat(path)
-	if err == nil {
-		modTime := fi.ModTime()
-		meta.Opnamedatum = modTime.Format("2006-01-02T15:04:05.0000000Z")
-		return meta, modTime, false
-	}
-
-	now := time.Now()
-	meta.Opnamedatum = now.Format("2006-01-02T15:04:05.0000000Z")
-	return meta, now, false
+	// 2. Geen EXIF en geen datum in bestandsnaam -> default 1-1-1900 00:00:00
+	defaultTime := time.Date(1900, 1, 1, 0, 0, 0, 0, time.UTC)
+	meta.Opnamedatum = defaultTime.Format("2006-01-02T15:04:05.0000000Z")
+	return meta, defaultTime, false
 }
 
 func moveFile(src, dst string) error {

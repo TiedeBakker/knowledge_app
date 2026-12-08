@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { main } from '../../wailsjs/go/models';
 import { ParameterSearchSelect, ParameterOption } from './ParameterSearchSelect';
-import { SaveParameterValue, OpenFile } from '../../wailsjs/go/main/App'; // <- Importeer OpenFile
+import { SaveParameterValue, OpenFile, SelectArchiveFile } from '../../wailsjs/go/main/App';
 import { isoToLocalDatetime, localDatetimeToIso } from '../utils/dateUtils';
 import { RichTextEditorModal } from './RichTextEditorModal';
 import { Edit3, ExternalLink, FileText } from 'lucide-react';
@@ -31,6 +31,18 @@ export const ParameterValueEditorModal: React.FC<Props> = ({
     const [validToLocal, setValidToLocal] = useState<string>('');
     const [isConfidential, setIsConfidential] = useState<boolean>(false);
     const [isRichTextOpen, setIsRichTextOpen] = useState<boolean>(false);
+
+    // Handler om door mappen te bladeren in DArchieven
+    const handleBrowseArchiveFile = async () => {
+        try {
+            const resultPath = await SelectArchiveFile();
+            if (resultPath) {
+                setValue(resultPath);
+            }
+        } catch (err) {
+            console.error('Fout bij selecteren archiefbestand:', err);
+        }
+    };
 
     useEffect(() => {
         if (isOpen) {
@@ -188,7 +200,7 @@ export const ParameterValueEditorModal: React.FC<Props> = ({
                             </div>
                         )}
 
-                        {/* B. WEERGAVE VOOR BESTANDEN (FILE) */}
+{/* B. WEERGAVE VOOR BESTANDEN (FILE) */}
                         {isFile && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                                 <input
@@ -199,10 +211,43 @@ export const ParameterValueEditorModal: React.FC<Props> = ({
                                     style={{ width: '100%', padding: '6px', boxSizing: 'border-box', borderRadius: '4px', border: '1px solid #cbd5e1' }}
                                 />
 
+                                <div style={{ display: 'flex', gap: '8px' }}>
+                                    {/* Bladeren knop */}
+                                    <button
+                                        type="button"
+                                        onClick={handleBrowseArchiveFile}
+                                        style={{
+                                            display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px',
+                                            background: '#f8fafc', border: '1px solid #cbd5e1', color: '#1e293b',
+                                            borderRadius: '4px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 500
+                                        }}
+                                        title="Blader door DArchieven mappen"
+                                    >
+                                        📁 Bladeren...
+                                    </button>
+
+                                    {/* Openen knop (alleen actief als er een waarde is) */}
+                                    {value && (
+                                        <button
+                                            type="button"
+                                            onClick={handleOpenFile}
+                                            style={{
+                                                display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px',
+                                                background: '#ffffff', border: '1px solid #007acc', color: '#007acc',
+                                                borderRadius: '4px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 500
+                                            }}
+                                            title="Open bestand in standaard viewer"
+                                        >
+                                            <ExternalLink size={14} />
+                                            Openen
+                                        </button>
+                                    )}
+                                </div>
+
                                 {value && (
                                     <div style={{
-                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                        padding: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '4px'
+                                        display: 'flex', alignItems: 'center',
+                                        padding: '6px 8px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '4px'
                                     }}>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
                                             <FileText size={16} style={{ color: '#007acc', flexShrink: 0 }} />
@@ -213,25 +258,11 @@ export const ParameterValueEditorModal: React.FC<Props> = ({
                                                 {getRelativePathPreview(value)}
                                             </span>
                                         </div>
-
-                                        <button
-                                            type="button"
-                                            onClick={handleOpenFile}
-                                            style={{
-                                                display: 'flex', alignItems: 'center', gap: '4px', padding: '4px 8px',
-                                                background: '#ffffff', border: '1px solid #007acc', color: '#007acc',
-                                                borderRadius: '4px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 500, flexShrink: 0
-                                            }}
-                                            title="Open bestand in standaard viewer"
-                                        >
-                                            <ExternalLink size={14} />
-                                            Openen
-                                        </button>
                                     </div>
                                 )}
                             </div>
                         )}
-
+                        
                         {/* C. WEERGAVE VOOR OVERIGE DATATYPES (STRING, NUMERIC, ETC.) */}
                         {!isMarkdown && !isFile && (
                             <input

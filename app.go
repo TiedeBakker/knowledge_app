@@ -2326,3 +2326,68 @@ func (a *App) OpenSvgInInkscape(svgContent string) (string, error) {
 
 	return string(updatedBytes), nil
 }
+
+// SelectArchiveFile opent een bestandsdialoog en formatteert het pad naar localhost/DArchieven indien van toepassing
+func (a *App) SelectArchiveFile() (string, error) {
+	selection, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title: "Selecteer document uit DArchieven",
+		Filters: []wailsruntime.FileFilter{
+			{
+				DisplayName: "Alle Bestanden (*.*)",
+				Pattern:     "*.*",
+			},
+			{
+				DisplayName: "PDF Documenten (*.pdf)",
+				Pattern:     "*.pdf",
+			},
+		},
+	})
+
+	if err != nil || selection == "" {
+		return "", err
+	}
+
+	// Normaliseer slashes naar forward slashes
+	normalized := filepath.ToSlash(selection)
+
+	// Als het bestand zich in DArchieven bevindt (ongeacht of het via T:\ of elders is benaderd),
+	// zetten we het om naar het gewenste http://localhost/DArchieven/... formaat.
+	upperPath := strings.ToUpper(normalized)
+	if idx := strings.Index(upperPath, "DARCHIEVEN"); idx != -1 {
+		subPath := normalized[idx+len("DARCHIEVEN"):]
+		return "http://localhost/DArchieven" + subPath, nil
+	}
+
+	// Fallback: geef het genormaliseerde pad terug als het erbuiten valt
+	return normalized, nil
+}
+// GetFilepathForObject zoekt de gekoppelde bestands-parameterwaarde op bij een gegeven object-ID
+func (a *App) GetFilepathForObject(objectID string) (string, error) {
+	if a.db == nil {
+		return "", fmt.Errorf("database niet verbonden")
+	}
+
+	// Zoek specifiek op de bekende archief-parameter ID ('01a01502-63bb-73a3-89bb-43ecc89c2201')
+	// of op parameters met datatype 'file'
+	query := `
+		SELECT pv.value 
+		FROM parameter_values pv
+		JOIN parameters p ON pv.parameter_id = p.id
+		WHERE pv.target_id = ? 
+		  AND (
+		      pv.parameter_id = '01a01502-63bb-73a3-89bb-43ecc89c2201'
+		      OR LOWER(p.data_type) = 'file'
+		      OR pv.value LIKE 'http://localhost/DArchieven%' 
+		      OR pv.value LIKE 'http://localhost/media-archive%'
+		  )
+		  AND (pv.deleted_at IS NULL OR pv.deleted_at = '')
+		LIMIT 1
+	`
+	var filePath string
+	err := a.db.QueryRow(query, objectID).Scan(&filePath)
+	if err != nil {
+		return "", fmt.Errorf("geen gekoppeld bestand gevonden voor object %s: %w", objectID, err)
+	}
+
+	return filePath, nil
+}

@@ -44,6 +44,8 @@ export function GetAllRelationsTypes():Promise<Array<main.RelationTypeEntity>>;
 
 export function GetDrawingObjects():Promise<Array<main.DrawingItem>>;
 
+export function GetFilepathForObject(arg1:string):Promise<string>;
+
 export function GetGraphNetwork(arg1:boolean,arg2:number):Promise<main.GraphData>;
 
 export function GetLocalImageBase64(arg1:string):Promise<string>;
@@ -121,6 +123,8 @@ export function SearchNodesForSelect(arg1:string,arg2:number):Promise<Array<main
 export function SearchParametersForSelect(arg1:string):Promise<Array<main.ParameterDefinition>>;
 
 export function SelectAnyFile():Promise<string>;
+
+export function SelectArchiveFile():Promise<string>;
 
 export function SelectDirectory():Promise<string>;
 

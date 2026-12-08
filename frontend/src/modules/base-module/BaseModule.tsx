@@ -26,7 +26,7 @@ import {
 
 // Backend / App API import
 import { NodeEditorModal } from '../../components/NodeEditorModal';
-import { GetObjectById, SaveParameterValue, UpdateObject } from '../../../../frontend/wailsjs/go/main/App';
+import { GetObjectById, SaveParameterValue, UpdateObject, GetFilepathForObject, OpenFile } from '../../../../frontend/wailsjs/go/main/App';
 import { main } from '../../../../frontend/wailsjs/go/models';
 
 export const BaseModule: React.FC = () => {
@@ -154,28 +154,59 @@ export const BaseModule: React.FC = () => {
   }, [config.rootObjectId, config.maxDepth, config.templateId]);
 
 
-// KLIK-AFHANDELING VOOR BIJLAGE POPUP DIRECT OP DE PREVIEW CONTAINER
+  // KLIK-AFHANDELING VOOR BIJLAGE POPUP DIRECT OP DE PREVIEW CONTAINER
+  // KLIK-AFHANDELING VOOR PREVIEW CONTAINER (BIJLAGEN & ARCHIEF BESTANDEN VIA CTRL+KLIK)
   useEffect(() => {
     const previewContainer = rightPaneRef.current;
     if (!previewContainer) return;
 
-    const handlePreviewClick = (e: MouseEvent) => {
+    const handlePreviewClick = async (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       const link = target.closest('a');
       if (!link) return;
 
-      const href = link.getAttribute('href');
+      // Haal het object ID op uit alle mogelijke attributen of de href
+      let objectId = link.getAttribute('data-object-id') || link.getAttribute('data-id');
+      const href = link.getAttribute('href') || '';
+
+      if (!objectId && href.includes('#')) {
+        const cleanHash = href.substring(1).replace('node-', '');
+        if (cleanHash.length > 10) {
+          objectId = cleanHash;
+        }
+      }
+
+      // Alleen bij Ctrl + Klik én een geldig object ID proberen we een bestand te openen
+      if (e.ctrlKey && objectId) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        try {
+          const filePath = await GetFilepathForObject(objectId);
+          if (filePath) {
+            await OpenFile(filePath);
+            return;
+          } else {
+            console.log("Dit object heeft geen gekoppeld archiefbestand.");
+            alert("Dit object heeft geen gekoppeld archiefbestand.");
+          }
+        } catch (err) {
+          console.log("Fout bij ophalen bestand via backend:", err);
+        }
+        return;
+      }
+
+      // --- Bestaande logica voor bijlage popup (enkele klik zonder Ctrl) ---
       if (!href || !href.startsWith('#')) return;
 
-      const rawHash = href.substring(1); // bijv. "node-01a0a534..."
+      const rawHash = href.substring(1);
       const cleanId = rawHash.replace('node-', '');
 
-      // Zoek alle appendix items in de DOM
       const allAppendices = document.querySelectorAll('.v2-appendix-item');
       let appendixItem: HTMLElement | null = null;
 
       for (const app of Array.from(allAppendices)) {
-        const appId = app.id; // bijv. "node-01a0a534..."
+        const appId = app.id;
         const cleanAppId = appId.replace('node-', '');
 
         if (appId === rawHash || cleanAppId === cleanId || appId.includes(cleanId)) {
@@ -186,12 +217,10 @@ export const BaseModule: React.FC = () => {
 
       if (appendixItem) {
         e.preventDefault();
-        e.stopPropagation(); // Voorkom dat de container of editor de klik overneemt
+        e.stopPropagation();
 
         const titleEl = appendixItem.querySelector('h3') || appendixItem.querySelector('h2');
         const title = titleEl ? titleEl.textContent : 'Bijlage';
-
-        // Kloon de inhoud van de bijlage voor in de popup
         const clone = appendixItem.cloneNode(true);
 
         const titleContainer = document.getElementById('appendix-modal-title');
@@ -211,7 +240,42 @@ export const BaseModule: React.FC = () => {
     return () => {
       previewContainer.removeEventListener('click', handlePreviewClick);
     };
-  }, [reportHtml]); // Wordt opnieuw gebonden zodra de preview ververst
+  }, [reportHtml]);
+  // DUBBELKLIK AFHANDELING VOOR RICHTEXT IN DE BIJLAGE POPUP
+  useEffect(() => {
+    const modalContent = document.getElementById('appendix-modal-content');
+    if (!modalContent) return;
+
+    const handleModalDblClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      // Zoek of er gedubbelklikt is op een element met data-param-value-id (of een parent daarvan)
+      const editableEl = target.closest('[data-param-value-id]') as HTMLElement;
+      if (!editableEl) return;
+
+      const paramValueId = editableEl.getAttribute('data-param-value-id');
+      if (!paramValueId) return;
+
+      // Zoek het bijbehorende object ID (vaak te vinden via een data-attribute op het element of de parent)
+      const objectIdEl = editableEl.closest('[data-object-id]') as HTMLElement;
+      const objectId = objectIdEl ? objectIdEl.getAttribute('data-object-id') : config.rootObjectId;
+
+      if (paramValueId && objectId) {
+        // Sluit de bijlage popup zodat de editor goed in beeld komt
+        const overlay = document.getElementById('appendix-modal-overlay');
+        if (overlay) overlay.style.display = 'none';
+
+        // Open de RichTextEditorModal via je bestaande functie
+        handleOpenRichTextEditorFromReport(paramValueId, objectId);
+      }
+    };
+
+    modalContent.addEventListener('dblclick', handleModalDblClick);
+    return () => {
+      modalContent.removeEventListener('dblclick', handleModalDblClick);
+    };
+  }, [reportHtml]); // Wordt ververst als de rapport-HTML wijzigt
+
+
   const handleConfigChange = <K extends keyof BaseModuleConfig>(
     key: K,
     value: BaseModuleConfig[K]
@@ -619,30 +683,30 @@ export const BaseModule: React.FC = () => {
       )}
 
       {/* Globale Bijlage Popup Modal voor Live Preview */}
-      <div 
-        id="appendix-modal-overlay" 
+      <div
+        id="appendix-modal-overlay"
         onClick={(e) => {
           if (e.target === e.currentTarget) {
             document.getElementById('appendix-modal-overlay')!.style.display = 'none';
           }
         }}
-        style={{display: 'none', position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 9999, alignItems: 'center', justifyContent: 'center', padding: '20px'}}
+        style={{ display: 'none', position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 9999, alignItems: 'center', justifyContent: 'center', padding: '20px' }}
       >
-        <div style={{background: '#fff', borderRadius: '8px', maxWidth: '750px', width: '100%', maxHeight: '85vh', display: 'flex', flexDirection: 'column', boxShadow: '0 10px 25px rgba(0,0,0,0.2)', overflow: 'hidden'}}>
-          <div style={{padding: '14px 20px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
-            <strong style={{fontSize: '1.1rem', color: '#0f172a'}} id="appendix-modal-title">Bijlage</strong>
-            <button 
-              onClick={() => document.getElementById('appendix-modal-overlay')!.style.display = 'none'} 
-              style={{background: 'none', border: 'none', fontSize: '1.4rem', cursor: 'pointer', color: '#64748b', padding: '0 4px', lineHeight: 1}}
+        <div style={{ background: '#fff', borderRadius: '8px', maxWidth: '750px', width: '100%', maxHeight: '85vh', display: 'flex', flexDirection: 'column', boxShadow: '0 10px 25px rgba(0,0,0,0.2)', overflow: 'hidden' }}>
+          <div style={{ padding: '14px 20px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <strong style={{ fontSize: '1.1rem', color: '#0f172a' }} id="appendix-modal-title">Bijlage</strong>
+            <button
+              onClick={() => document.getElementById('appendix-modal-overlay')!.style.display = 'none'}
+              style={{ background: 'none', border: 'none', fontSize: '1.4rem', cursor: 'pointer', color: '#64748b', padding: '0 4px', lineHeight: 1 }}
             >
               &times;
             </button>
           </div>
-          <div id="appendix-modal-content" style={{padding: '24px', overflowY: 'auto', flex: 1, fontSize: '0.95rem', lineHeight: 1.6, color: '#1e293b'}}></div>
-          <div style={{padding: '12px 20px', background: '#f8fafc', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end'}}>
-            <button 
-              onClick={() => document.getElementById('appendix-modal-overlay')!.style.display = 'none'} 
-              style={{background: '#0284c7', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '4px', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 500}}
+          <div id="appendix-modal-content" style={{ padding: '24px', overflowY: 'auto', flex: 1, fontSize: '0.95rem', lineHeight: 1.6, color: '#1e293b' }}></div>
+          <div style={{ padding: '12px 20px', background: '#f8fafc', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              onClick={() => document.getElementById('appendix-modal-overlay')!.style.display = 'none'}
+              style={{ background: '#0284c7', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '4px', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 500 }}
             >
               Sluiten
             </button>

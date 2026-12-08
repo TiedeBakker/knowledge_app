@@ -25,33 +25,79 @@ interface ObjectSelectItem {
   label: string;
 }
 
-// Extends Wails MediaImportItem met een selectie-status voor de UI
 type SelectableMediaItem = main.MediaImportItem & {
   selected: boolean;
+  customDateTime?: string;
 };
 
+function getISOWeekInfo(date: Date): { year: number; week: number } {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const week = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return { year: d.getUTCFullYear(), week };
+}
+
+function toDateTimeLocalValue(isoString?: string): string {
+  if (!isoString) return '1900-01-01T00:00:00';
+  const match = isoString.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})/);
+  return match ? match[1] : '1900-01-01T00:00:00';
+}
+
+function applyDateTimeToItem(item: SelectableMediaItem, dateTimeStr: string): SelectableMediaItem {
+  const updatedItem = Object.assign(
+    Object.create(Object.getPrototypeOf(item)),
+    item,
+    { customDateTime: dateTimeStr }
+  ) as SelectableMediaItem;
+
+  if (dateTimeStr) {
+    const normalized = dateTimeStr.length === 16 ? `${dateTimeStr}:00` : dateTimeStr;
+    const parsedDate = new Date(normalized);
+
+    if (!isNaN(parsedDate.getTime())) {
+      const yyyy = parsedDate.getFullYear();
+      const mm = String(parsedDate.getMonth() + 1).padStart(2, '0');
+      const dd = String(parsedDate.getDate()).padStart(2, '0');
+      const hh = String(parsedDate.getHours()).padStart(2, '0');
+      const min = String(parsedDate.getMinutes()).padStart(2, '0');
+      const ss = String(parsedDate.getSeconds()).padStart(2, '0');
+
+      const { year: isoYear, week: isoWeek } = getISOWeekInfo(parsedDate);
+      const weekStr = String(isoWeek).padStart(2, '0');
+
+      const baseFileName = updatedItem.originalPath.split(/[/\\]/).pop() || updatedItem.fileName;
+      const newDestFilename = `${yyyy}${mm}${dd}_${hh}${min}${ss}_${baseFileName}`;
+      
+      updatedItem.destinationPath = `${isoYear}/W${weekStr}/${newDestFilename}`;
+      
+      if (updatedItem.metadata) {
+        updatedItem.metadata.opnamedatum = `${yyyy}-${mm}-${dd}T${hh}:${min}:${ss}.0000000Z`;
+      }
+    }
+  }
+
+  return updatedItem;
+}
+
 export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCompleted }) => {
-  // Import Mode: 'GROUP' (Verzameling) of 'OBJECT' (Direct koppelen)
   const [importMode, setImportMode] = useState<'GROUP' | 'OBJECT'>('GROUP');
-  
-  // Velden voor Modus GROUP
   const [groupName, setGroupName] = useState('');
   
-  // Velden voor Modus OBJECT
   const [objectSearch, setObjectSearch] = useState('');
   const [objectOptions, setObjectOptions] = useState<ObjectSelectItem[]>([]);
   const [selectedObjectID, setSelectedObjectID] = useState('');
   const [selectedObjectLabel, setSelectedObjectLabel] = useState('');
   const [isSearchingObjects, setIsSearchingObjects] = useState(false);
 
-  // Algemene velden
   const [folderPath, setFolderPath] = useState('');
   const [items, setItems] = useState<SelectableMediaItem[]>([]);
+  const [lastCustomDateTime, setLastCustomDateTime] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
 
-  // Luister naar Go log-events zolang de modal geopend is
   useEffect(() => {
     if (!isOpen) return;
 
@@ -71,7 +117,6 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
     };
   }, [isOpen]);
 
-  // Objecten zoeken wanneer de gebruiker typt in de zoekbalk (met debounce)
   useEffect(() => {
     if (importMode !== 'OBJECT') return;
 
@@ -92,7 +137,6 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
 
   if (!isOpen) return null;
 
-  // Native mappenkiezer openen via Go runtime
   const handleBrowseFolder = async () => {
     try {
       const selectedPath = await SelectDirectory();
@@ -105,16 +149,18 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
     }
   };
 
-  // Map scannen op afbeeldings- en videobestanden
   const scanFolder = async (path: string) => {
     if (!path) return;
     setLoading(true);
     setLogs([]);
+    setLastCustomDateTime('');
     try {
       const scannedItems = await ScanMediaDirectory(path);
-      // Gebruik Object.assign om Wails klasse-methodes te behouden
       const selectable = (scannedItems || []).map((item) => {
-        return Object.assign(item, { selected: true });
+        return Object.assign(item, { 
+          selected: true,
+          customDateTime: toDateTimeLocalValue(item.metadata?.opnamedatum)
+        });
       }) as SelectableMediaItem[];
 
       setItems(selectable);
@@ -125,28 +171,42 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
     }
   };
 
-  // Selectie van één specifiek bestand in-/uitschakelen
   const handleToggleSelect = (index: number) => {
     const updated = [...items];
     updated[index].selected = !updated[index].selected;
     setItems(updated);
   };
 
-  // Alles selecteren of deselecteren
   const handleSelectAll = (select: boolean) => {
     setItems((prevItems) => 
       prevItems.map((item) => Object.assign(item, { selected: select }) as SelectableMediaItem)
     );
   };
 
-  // Handmatige wijziging van een bestemmingspad
   const handlePathChange = (index: number, newPath: string) => {
     const updated = [...items];
     updated[index].destinationPath = newPath;
     setItems(updated);
   };
 
-  // Uitvoeren van de definitieve import
+  const handleCustomDateChange = (index: number, dateTimeStr: string) => {
+    if (dateTimeStr) {
+      setLastCustomDateTime(dateTimeStr);
+    }
+    setItems((prev) =>
+      prev.map((item, idx) => (idx === index ? applyDateTimeToItem(item, dateTimeStr) : item))
+    );
+  };
+
+  const handleApplyLastDateToAllMissing = () => {
+    if (!lastCustomDateTime) return;
+    setItems((prev) =>
+      prev.map((item) =>
+        !item.hasExactDate && item.selected ? applyDateTimeToItem(item, lastCustomDateTime) : item
+      )
+    );
+  };
+
   const handleRunImport = async () => {
     if (importMode === 'GROUP' && !groupName.trim()) {
       alert("Voer een groepsnaam in voor de verzameling.");
@@ -157,7 +217,6 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
       return;
     }
 
-    // Filter alleen de geselecteerde bestanden
     const selectedItems = items.filter((item) => item.selected);
 
     if (selectedItems.length === 0) {
@@ -167,8 +226,9 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
 
     setIsExecuting(true);
     try {
-      // Converteer de geselecteerde items naar de door Wails verwachte array van MediaImportItem
-      const payload: main.MediaImportItem[] = selectedItems.map(({ selected, ...rest }) => rest as main.MediaImportItem);
+      const payload: main.MediaImportItem[] = selectedItems.map(
+        ({ selected, customDateTime, ...rest }) => rest as main.MediaImportItem
+      );
 
       await ExecuteMediaImport(
         importMode, 
@@ -197,6 +257,7 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
 
   const selectedCount = items.filter((item) => item.selected).length;
   const isAllSelected = items.length > 0 && selectedCount === items.length;
+  const hasMissingDateSelected = items.some((item) => !item.hasExactDate && item.selected);
 
   return (
     <div style={{
@@ -205,13 +266,13 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
       alignItems: 'center', justifyContent: 'center', zIndex: 1100
     }}>
       <div style={{
-        backgroundColor: '#ffffff', borderRadius: '8px', width: '980px',
-        maxWidth: '95%', maxHeight: '90vh', overflowY: 'auto', padding: '24px',
+        backgroundColor: '#ffffff', borderRadius: '8px', width: '1120px',
+        maxWidth: '96%', maxHeight: '90vh', overflowY: 'auto', padding: '24px',
         boxShadow: '0 8px 30px rgba(0,0,0,0.3)', color: '#1e293b'
       }}>
         <h2 style={{ marginTop: 0, marginBottom: '16px', color: '#0f172a' }}>📷 Media Import (Foto & Video)</h2>
 
-        {/* MODE SELECTOR (TABS) */}
+        {/* MODE SELECTOR */}
         <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', borderBottom: '2px solid #e2e8f0', paddingBottom: '8px' }}>
           <button
             onClick={() => setImportMode('GROUP')}
@@ -245,8 +306,6 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
 
         {/* INPUT VELDEN */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '16px' }}>
-          
-          {/* OPTIE 1: GROEPSNAAM */}
           {importMode === 'GROUP' && (
             <div>
               <label style={{ fontWeight: 'bold', fontSize: '0.85rem', color: '#334155' }}>Groepsnaam (Verzameling Media):</label>
@@ -260,7 +319,6 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
             </div>
           )}
 
-          {/* OPTIE 2: OBJECT SELECTIE MET FILTER */}
           {importMode === 'OBJECT' && (
             <div style={{ backgroundColor: '#f8fafc', padding: '12px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
               <label style={{ fontWeight: 'bold', fontSize: '0.85rem', display: 'block', marginBottom: '4px', color: '#334155' }}>
@@ -317,7 +375,6 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
             </div>
           )}
 
-          {/* MAP SELECTIE */}
           <div>
             <label style={{ fontWeight: 'bold', fontSize: '0.85rem', color: '#334155' }}>Maplocatie op schijf:</label>
             <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
@@ -386,14 +443,23 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
           </div>
         </div>
 
-        {/* PREVIEW TABEL MET SELECTIE OPTIES */}
+        {/* PREVIEW TABEL */}
         {items.length > 0 && (
           <div style={{ marginBottom: '20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
               <h3 style={{ fontSize: '0.95rem', margin: 0, color: '#0f172a' }}>
                 Gevonden bestanden ({selectedCount} van {items.length} geselecteerd)
               </h3>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {lastCustomDateTime && hasMissingDateSelected && (
+                  <button
+                    onClick={handleApplyLastDateToAllMissing}
+                    title={`Zet alle geselecteerde bestanden zonder EXIF op ${lastCustomDateTime.replace('T', ' ')}`}
+                    style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #f59e0b', padding: '4px 8px', borderRadius: '4px', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 'bold' }}
+                  >
+                    📋 Zet alle zonder EXIF op {lastCustomDateTime.replace('T', ' ')}
+                  </button>
+                )}
                 <button
                   onClick={() => handleSelectAll(true)}
                   style={{ background: '#e2e8f0', color: '#1e293b', border: 'none', padding: '4px 8px', borderRadius: '4px', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 'bold' }}
@@ -409,7 +475,7 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
               </div>
             </div>
 
-            <div style={{ maxHeight: '220px', overflowY: 'auto', border: '1px solid #cbd5e1', borderRadius: '6px' }}>
+            <div style={{ maxHeight: '260px', overflowY: 'auto', border: '1px solid #cbd5e1', borderRadius: '6px' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
                 <thead>
                   <tr style={{ background: '#1e293b', color: '#ffffff', textAlign: 'left', position: 'sticky', top: 0, zIndex: 10 }}>
@@ -421,10 +487,10 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
                         style={{ cursor: 'pointer' }}
                       />
                     </th>
-                    <th style={{ padding: '8px', width: '60px' }}>Type</th>
-                    <th style={{ padding: '8px' }}>Origineel Bestand</th>
+                    <th style={{ padding: '8px', width: '55px' }}>Type</th>
+                    <th style={{ padding: '8px', width: '180px' }}>Origineel Bestand</th>
                     <th style={{ padding: '8px' }}>Bestemmingspad (Relatief t.o.v. Media)</th>
-                    <th style={{ padding: '8px', width: '110px' }}>Datum Status</th>
+                    <th style={{ padding: '8px', width: '255px' }}>Datum Status / Aanpassen</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -437,7 +503,7 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
                           ? '#f1f5f9' 
                           : item.hasExactDate 
                           ? '#ffffff' 
-                          : '#fffbe6', // Zachte warm-gele tint voor bestanden zonder EXIF
+                          : '#fffbe6',
                         opacity: item.selected ? 1 : 0.6,
                         color: '#0f172a'
                       }}
@@ -453,7 +519,7 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
                       <td style={{ padding: '8px', fontWeight: 'bold', color: item.mediaType === 'VIDEO' ? '#2563eb' : '#059669' }}>
                         {item.mediaType}
                       </td>
-                      <td style={{ padding: '8px', fontWeight: '500', color: '#0f172a' }}>
+                      <td style={{ padding: '8px', fontWeight: '500', color: '#0f172a', wordBreak: 'break-all' }}>
                         {item.fileName}
                       </td>
                       <td style={{ padding: '8px' }}>
@@ -474,15 +540,55 @@ export const MediaImportModal: React.FC<Props> = ({ isOpen, onClose, onImportCom
                         />
                       </td>
                       <td style={{ padding: '8px' }}>
-                        {item.hasExactDate ? (
-                          <span style={{ color: '#16a34a', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                            ✓ EXIF
-                          </span>
-                        ) : (
-                          <span style={{ color: '#d97706', fontWeight: 'bold', backgroundColor: '#fef3c7', padding: '2px 6px', borderRadius: '4px', fontSize: '0.75rem' }}>
-                            ⚠️ Overgenomen
-                          </span>
-                        )}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            {item.hasExactDate ? (
+                              <span style={{ color: '#16a34a', fontWeight: 'bold', fontSize: '0.72rem' }}>
+                                ✓ EXIF
+                              </span>
+                            ) : (
+                              <span style={{ color: '#d97706', fontWeight: 'bold', backgroundColor: '#fef3c7', padding: '2px 6px', borderRadius: '4px', fontSize: '0.72rem' }}>
+                                ⚠️ Geen EXIF
+                              </span>
+                            )}
+                            {lastCustomDateTime && item.customDateTime !== lastCustomDateTime && (
+                              <button
+                                type="button"
+                                disabled={!item.selected}
+                                onClick={() => handleCustomDateChange(idx, lastCustomDateTime)}
+                                title={`Zet op laatst ingevoerde tijd: ${lastCustomDateTime.replace('T', ' ')}`}
+                                style={{
+                                  padding: '2px 6px',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 'bold',
+                                  backgroundColor: '#e0f2fe',
+                                  color: '#0369a1',
+                                  border: '1px solid #7dd3fc',
+                                  borderRadius: '4px',
+                                  cursor: item.selected ? 'pointer' : 'not-allowed'
+                                }}
+                              >
+                                📋 Gebruik laatste
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="datetime-local"
+                            step="1"
+                            disabled={!item.selected}
+                            value={item.customDateTime || ''}
+                            onChange={(e) => handleCustomDateChange(idx, e.target.value)}
+                            title="Pas opnamedatum en -tijd aan (werkt bestemmingspad direct bij)"
+                            style={{
+                              padding: '3px 6px',
+                              fontSize: '0.75rem',
+                              border: item.hasExactDate ? '1px solid #cbd5e1' : '1px solid #f59e0b',
+                              borderRadius: '4px',
+                              backgroundColor: item.selected ? '#ffffff' : '#e2e8f0',
+                              color: '#0f172a'
+                            }}
+                          />
+                        </div>
                       </td>
                     </tr>
                   ))}

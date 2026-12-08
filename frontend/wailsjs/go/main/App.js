@@ -86,6 +86,10 @@ export function GetDrawingObjects() {
   return window['go']['main']['App']['GetDrawingObjects']();
 }
 
+export function GetFilepathForObject(arg1) {
+  return window['go']['main']['App']['GetFilepathForObject'](arg1);
+}
+
 export function GetGraphNetwork(arg1, arg2) {
   return window['go']['main']['App']['GetGraphNetwork'](arg1, arg2);
 }
@@ -240,6 +244,10 @@ export function SearchParametersForSelect(arg1) {
 
 export function SelectAnyFile() {
   return window['go']['main']['App']['SelectAnyFile']();
+}
+
+export function SelectArchiveFile() {
+  return window['go']['main']['App']['SelectArchiveFile']();
 }
 
 export function SelectDirectory() {

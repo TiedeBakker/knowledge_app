@@ -163,6 +163,7 @@ func wrapInFullHTMLDocument(bodyHTML string) string {
             size: A4;
             margin: 20mm 15mm 20mm 15mm;
         }
+            
 
         .book-report-wrapper { max-width: 800px; margin: 0 auto; }
         .book-main-title { font-size: 2.2rem; color: #111; margin-bottom: 0.5rem; }
@@ -286,9 +287,10 @@ func wrapInFullHTMLDocument(bodyHTML string) string {
             text-decoration: none;
         }
 
+
         /* ==========================================
-   FLEXIBELE FOTO BREEDTES & TEKSTOMLOOP
-   ========================================== */
+        FLEXIBELE FOTO BREEDTES & TEKSTOMLOOP
+        ========================================== */
 figure {
   box-sizing: border-box;
 }
@@ -329,6 +331,227 @@ figure[data-text-flow="wrap"][data-width="33%"] {
   margin-bottom: 1rem !important;
 }
 
+/* ==========================================
+           TABELLEN (HTML & PDF Export)
+           ========================================== */
+           /* ==========================================
+   BREEDTE EERSTE KOLOM (Rest verdeelt gelijk)
+   ========================================== */
+.v2-report-container table[data-first-col-width="6%"] > * > tr > th:first-child,
+.v2-report-container table[data-first-col-width="6%"] > * > tr > td:first-child,
+.editable-richtext table[data-first-col-width="6%"] > * > tr > th:first-child,
+.editable-richtext table[data-first-col-width="6%"] > * > tr > td:first-child,
+.ProseMirror table[data-first-col-width="6%"] > * > tr > th:first-child,
+.ProseMirror table[data-first-col-width="6%"] > * > tr > td:first-child,
+.book-report-wrapper table[data-first-col-width="6%"] > * > tr > th:first-child,
+.book-report-wrapper table[data-first-col-width="6%"] > * > tr > td:first-child,
+.report-content table[data-first-col-width="6%"] > * > tr > th:first-child,
+.report-content table[data-first-col-width="6%"] > * > tr > td:first-child {
+  width: 6% !important;
+}
+
+.v2-report-container table[data-first-col-width="8%"] > * > tr > th:first-child,
+.v2-report-container table[data-first-col-width="8%"] > * > tr > td:first-child,
+.editable-richtext table[data-first-col-width="8%"] > * > tr > th:first-child,
+.editable-richtext table[data-first-col-width="8%"] > * > tr > td:first-child,
+.ProseMirror table[data-first-col-width="8%"] > * > tr > th:first-child,
+.ProseMirror table[data-first-col-width="8%"] > * > tr > td:first-child,
+.book-report-wrapper table[data-first-col-width="8%"] > * > tr > th:first-child,
+.book-report-wrapper table[data-first-col-width="8%"] > * > tr > td:first-child,
+.report-content table[data-first-col-width="8%"] > * > tr > th:first-child,
+.report-content table[data-first-col-width="8%"] > * > tr > td:first-child {
+  width: 8% !important;
+}
+
+.v2-report-container table[data-first-col-width="10%"] > * > tr > th:first-child,
+.v2-report-container table[data-first-col-width="10%"] > * > tr > td:first-child,
+.editable-richtext table[data-first-col-width="10%"] > * > tr > th:first-child,
+.editable-richtext table[data-first-col-width="10%"] > * > tr > td:first-child,
+.ProseMirror table[data-first-col-width="10%"] > * > tr > th:first-child,
+.ProseMirror table[data-first-col-width="10%"] > * > tr > td:first-child,
+.book-report-wrapper table[data-first-col-width="10%"] > * > tr > th:first-child,
+.book-report-wrapper table[data-first-col-width="10%"] > * > tr > td:first-child,
+.report-content table[data-first-col-width="10%"] > * > tr > th:first-child,
+.report-content table[data-first-col-width="10%"] > * > tr > td:first-child {
+  width: 10% !important;
+}
+
+.v2-report-container table[data-first-col-width="12%"] > * > tr > th:first-child,
+.v2-report-container table[data-first-col-width="12%"] > * > tr > td:first-child,
+.editable-richtext table[data-first-col-width="12%"] > * > tr > th:first-child,
+.editable-richtext table[data-first-col-width="12%"] > * > tr > td:first-child,
+.ProseMirror table[data-first-col-width="12%"] > * > tr > th:first-child,
+.ProseMirror table[data-first-col-width="12%"] > * > tr > td:first-child,
+.book-report-wrapper table[data-first-col-width="12%"] > * > tr > th:first-child,
+.book-report-wrapper table[data-first-col-width="12%"] > * > tr > td:first-child,
+.report-content table[data-first-col-width="12%"] > * > tr > th:first-child,
+.report-content table[data-first-col-width="12%"] > * > tr > td:first-child {
+  width: 12% !important;
+}
+
+.v2-report-container table[data-first-col-width="15%"] > * > tr > th:first-child,
+.v2-report-container table[data-first-col-width="15%"] > * > tr > td:first-child,
+.editable-richtext table[data-first-col-width="15%"] > * > tr > th:first-child,
+.editable-richtext table[data-first-col-width="15%"] > * > tr > td:first-child,
+.ProseMirror table[data-first-col-width="15%"] > * > tr > th:first-child,
+.ProseMirror table[data-first-col-width="15%"] > * > tr > td:first-child,
+.book-report-wrapper table[data-first-col-width="15%"] > * > tr > th:first-child,
+.book-report-wrapper table[data-first-col-width="15%"] > * > tr > td:first-child,
+.report-content table[data-first-col-width="15%"] > * > tr > th:first-child,
+.report-content table[data-first-col-width="15%"] > * > tr > td:first-child {
+  width: 15% !important;
+}
+
+.v2-report-container table[data-first-col-width="20%"] > * > tr > th:first-child,
+.v2-report-container table[data-first-col-width="20%"] > * > tr > td:first-child,
+.editable-richtext table[data-first-col-width="20%"] > * > tr > th:first-child,
+.editable-richtext table[data-first-col-width="20%"] > * > tr > td:first-child,
+.ProseMirror table[data-first-col-width="20%"] > * > tr > th:first-child,
+.ProseMirror table[data-first-col-width="20%"] > * > tr > td:first-child,
+.book-report-wrapper table[data-first-col-width="20%"] > * > tr > th:first-child,
+.book-report-wrapper table[data-first-col-width="20%"] > * > tr > td:first-child,
+.report-content table[data-first-col-width="20%"] > * > tr > th:first-child,
+.report-content table[data-first-col-width="20%"] > * > tr > td:first-child {
+  width: 20% !important;
+}
+        .book-report-wrapper table,
+        .report-content table,
+        table {
+            border-collapse: collapse;
+            table-layout: fixed;
+            width: 100%;
+            margin: 1rem 0;
+            font-size: 0.92rem;
+            line-height: 1.45;
+            box-sizing: border-box;
+        }
+
+        .book-report-wrapper th,
+        .book-report-wrapper td,
+        .report-content th,
+        .report-content td,
+        th,
+        td {
+            border: 1px solid #cbd5e1;
+            padding: 6px 10px;
+            vertical-align: top;
+            text-align: left;
+            box-sizing: border-box;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+
+        .book-report-wrapper th,
+        .report-content th,
+        th {
+            background-color: #f1f5f9;
+            font-weight: 600;
+            color: #0f172a;
+        }
+
+        .book-report-wrapper tbody tr:nth-child(even) td,
+        .report-content tbody tr:nth-child(even) td,
+        tbody tr:nth-child(even) td {
+            background-color: #f8fafc;
+        }
+
+        .book-report-wrapper td p,
+        .book-report-wrapper th p,
+        .report-content td p,
+        .report-content th p,
+        td p,
+        th p {
+            margin: 0;
+        }
+            /* ==========================================
+   TABELBREEDTE & TEKSTOMLOOP (Fase 2)
+   ========================================== */
+.v2-report-container table[data-width="25%"],
+.editable-richtext table[data-width="25%"],
+.ProseMirror table[data-width="25%"],
+.book-report-wrapper table[data-width="25%"],
+.report-content table[data-width="25%"] {
+  width: 25% !important;
+}
+
+.v2-report-container table[data-width="33%"],
+.editable-richtext table[data-width="33%"],
+.ProseMirror table[data-width="33%"],
+.book-report-wrapper table[data-width="33%"],
+.report-content table[data-width="33%"] {
+  width: 33% !important;
+}
+
+.v2-report-container table[data-width="50%"],
+.editable-richtext table[data-width="50%"],
+.ProseMirror table[data-width="50%"],
+.book-report-wrapper table[data-width="50%"],
+.report-content table[data-width="50%"] {
+  width: 50% !important;
+}
+
+.v2-report-container table[data-width="75%"],
+.editable-richtext table[data-width="75%"],
+.ProseMirror table[data-width="75%"],
+.book-report-wrapper table[data-width="75%"],
+.report-content table[data-width="75%"] {
+  width: 75% !important;
+}
+
+.v2-report-container table[data-width="100%"],
+.editable-richtext table[data-width="100%"],
+.ProseMirror table[data-width="100%"],
+.book-report-wrapper table[data-width="100%"],
+.report-content table[data-width="100%"] {
+  width: 100% !important;
+}
+
+/* Tekstomloop naast de tabel */
+.v2-report-container table[data-text-flow="wrap"]:not([data-width="100%"]),
+.editable-richtext table[data-text-flow="wrap"]:not([data-width="100%"]),
+.ProseMirror table[data-text-flow="wrap"]:not([data-width="100%"]),
+.book-report-wrapper table[data-text-flow="wrap"]:not([data-width="100%"]),
+.report-content table[data-text-flow="wrap"]:not([data-width="100%"]) {
+  float: left !important;
+  clear: none !important;
+  margin: 0.25rem 1.5rem 0.75rem 0 !important;
+}
+
+/* Tabel op eigen blok zonder tekst ernaast */
+.v2-report-container table[data-text-flow="below"],
+.editable-richtext table[data-text-flow="below"],
+.ProseMirror table[data-text-flow="below"],
+.book-report-wrapper table[data-text-flow="below"],
+.report-content table[data-text-flow="below"] {
+  float: none !important;
+  clear: both !important;
+  margin: 1rem 0 !important;
+}
+
+
+
+        @media print {
+            body { padding: 0; }
+            .report-toc { background: none; border: 1px solid #ddd; }
+
+            thead {
+                display: table-header-group;
+            }
+
+            tr,
+            th,
+            td {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            th {
+                background-color: #f1f5f9 !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+        }
+
         @media print {
             body { padding: 0; }
             .report-toc { background: none; border: 1px solid #ddd; }
@@ -340,5 +563,5 @@ figure[data-text-flow="wrap"][data-width="33%"] {
 </body>
 </html>`
 
-	return strings.Replace(htmlTemplate, "{{BODY_CONTENT}}", bodyHTML + getAppendixModalScriptHTML(), 1)
+	return strings.Replace(htmlTemplate, "{{BODY_CONTENT}}", bodyHTML+getAppendixModalScriptHTML(), 1)
 }

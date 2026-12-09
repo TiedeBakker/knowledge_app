@@ -414,6 +414,7 @@ figure[data-text-flow="wrap"][data-width="33%"] {
 .report-content table[data-first-col-width="20%"] > * > tr > td:first-child {
   width: 20% !important;
 }
+
         .book-report-wrapper table,
         .report-content table,
         table {
@@ -528,6 +529,68 @@ figure[data-text-flow="wrap"][data-width="33%"] {
   margin: 1rem 0 !important;
 }
 
+/* ==========================================
+   KOLOM-UITLIJNING (data-align op th/td)
+   ========================================== */
+.v2-report-container th[data-align="left"],
+.v2-report-container td[data-align="left"],
+.editable-richtext th[data-align="left"],
+.editable-richtext td[data-align="left"],
+.ProseMirror th[data-align="left"],
+.ProseMirror td[data-align="left"],
+.book-report-wrapper th[data-align="left"],
+.book-report-wrapper td[data-align="left"],
+.report-content th[data-align="left"],
+.report-content td[data-align="left"] {
+  text-align: left !important;
+}
+
+.v2-report-container th[data-align="center"],
+.v2-report-container td[data-align="center"],
+.editable-richtext th[data-align="center"],
+.editable-richtext td[data-align="center"],
+.ProseMirror th[data-align="center"],
+.ProseMirror td[data-align="center"],
+.book-report-wrapper th[data-align="center"],
+.book-report-wrapper td[data-align="center"],
+.report-content th[data-align="center"],
+.report-content td[data-align="center"] {
+  text-align: center !important;
+}
+
+.v2-report-container th[data-align="right"],
+.v2-report-container td[data-align="right"],
+.editable-richtext th[data-align="right"],
+.editable-richtext td[data-align="right"],
+.ProseMirror th[data-align="right"],
+.ProseMirror td[data-align="right"],
+.book-report-wrapper th[data-align="right"],
+.book-report-wrapper td[data-align="right"],
+.report-content th[data-align="right"],
+.report-content td[data-align="right"] {
+  text-align: right !important;
+}
+
+/* ==========================================
+   TABELBIJSCHRIFT (data-caption)
+   ========================================== */
+.v2-report-container table[data-caption]:not([data-caption=""])::after,
+.editable-richtext table[data-caption]:not([data-caption=""])::after,
+.ProseMirror table[data-caption]:not([data-caption=""])::after,
+.book-report-wrapper table[data-caption]:not([data-caption=""])::after,
+.report-content table[data-caption]:not([data-caption=""])::after {
+  content: attr(data-caption);
+  caption-side: bottom;
+  display: table-caption;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+  font-size: 0.85rem;
+  color: #64748b;
+  font-style: italic;
+  text-align: left;
+  margin-top: 0.35rem;
+}
 
 
         @media print {

@@ -238,6 +238,32 @@ const CustomDrawing = Node.create({
     return ReactNodeViewRenderer(DrawingNodeView);
   },
 });
+const alignAttrSpec = {
+  default: 'left',
+  parseHTML: (element: HTMLElement) => element.getAttribute('data-align') || 'left',
+  renderHTML: (attributes: Record<string, any>) => ({
+    'data-align': attributes['data-align'] || 'left',
+  }),
+};
+
+const CustomTableCell = TableCell.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      'data-align': alignAttrSpec,
+    };
+  },
+});
+
+const CustomTableHeader = TableHeader.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      'data-align': alignAttrSpec,
+    };
+  },
+});
+
 const CustomTable = Table.extend({
   addAttributes() {
     return {
@@ -263,6 +289,13 @@ const CustomTable = Table.extend({
           'data-first-col-width': attributes['data-first-col-width'] || 'auto',
         }),
       },
+      'data-caption': {
+        default: '',
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-caption') || '',
+        renderHTML: (attributes: Record<string, any>) => ({
+          'data-caption': attributes['data-caption'] || '',
+        }),
+      },
     };
   },
 
@@ -274,11 +307,13 @@ const CustomTable = Table.extend({
         'data-width': HTMLAttributes['data-width'] || '100%',
         'data-text-flow': HTMLAttributes['data-text-flow'] || 'below',
         'data-first-col-width': HTMLAttributes['data-first-col-width'] || 'auto',
+        'data-caption': HTMLAttributes['data-caption'] || '',
       },
       0,
     ];
   },
 });
+
 // Custom Tiptap Link extension met 'data-object-id' ondersteuning
 const CustomLink = Link.extend({
   addAttributes() {
@@ -484,6 +519,8 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
   const [tableWidth, setTableWidth] = useState<string>('100%');
   const [tableTextFlow, setTableTextFlow] = useState<'wrap' | 'below'>('below');
   const [tableFirstColWidth, setTableFirstColWidth] = useState<string>('auto');
+  const [tableCaption, setTableCaption] = useState<string>('');
+  const [columnAlign, setColumnAlign] = useState<'left' | 'center' | 'right'>('left');
 
   const handleOpenAddImage = () => {
     setEditingImageData(null);
@@ -634,8 +671,56 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
       })
       .run();
 
-    syncActiveTableDomAttrs(tableWidth, tableTextFlow, newColWidth);
+    syncActiveTableDomAttrs(tableWidth, tableTextFlow, newColWidth, tableCaption);
     setTableFirstColWidth(newColWidth);
+  };
+  const handleChangeColumnAlign = (newAlign: 'left' | 'center' | 'right') => {
+    if (!editor) return;
+    const colInfo = getActiveColumnIndexAndAlign();
+    if (!colInfo) return;
+
+    const { $from } = editor.state.selection;
+    for (let depth = $from.depth; depth > 0; depth--) {
+      if ($from.node(depth).type.name === 'table') {
+        const tablePos = $from.before(depth);
+        const tableNode = $from.node(depth);
+        const { tr } = editor.state;
+
+        tableNode.forEach((rowNode, rowOffset) => {
+          let currentCol = 0;
+          rowNode.forEach((cellNode, cellOffset) => {
+            const span = cellNode.attrs.colspan || 1;
+            if (colInfo.colIndex >= currentCol && colInfo.colIndex < currentCol + span) {
+              const cellPos = tablePos + 1 + rowOffset + 1 + cellOffset;
+              tr.setNodeMarkup(cellPos, undefined, {
+                ...cellNode.attrs,
+                'data-align': newAlign,
+              });
+            }
+            currentCol += span;
+          });
+        });
+
+        editor.view.dispatch(tr);
+        editor.commands.focus();
+        setColumnAlign(newAlign);
+        break;
+      }
+    }
+  };
+
+  const handleChangeTableCaption = (newCaption: string) => {
+    setTableCaption(newCaption);
+    if (!editor) return;
+
+    editor
+      .chain()
+      .updateAttributes('table', {
+        'data-caption': newCaption,
+      })
+      .run();
+
+    syncActiveTableDomAttrs(tableWidth, tableTextFlow, tableFirstColWidth, newCaption);
   };
 
   const editor = useEditor({
@@ -662,8 +747,8 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
         resizable: false,
       }),
       TableRow,
-      TableHeader,
-      TableCell,
+      CustomTableHeader,
+      CustomTableCell,
       Highlight.configure({ multicolor: true }),
       TextStyle,
       Color,
@@ -702,7 +787,32 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
       editor.commands.setContent(initialValue || '<p></p>');
     }
   }, [initialValue, isOpen, editor]);
+  const getActiveColumnIndexAndAlign = (): { colIndex: number; align: 'left' | 'center' | 'right' } | null => {
+    if (!editor) return null;
+    const { $from } = editor.state.selection;
 
+    for (let depth = $from.depth; depth > 0; depth--) {
+      const node = $from.node(depth);
+      if (node.type.name === 'tableCell' || node.type.name === 'tableHeader') {
+        const rowDepth = depth - 1;
+        const rowNode = $from.node(rowDepth);
+        const cellPosInRow = $from.index(rowDepth);
+
+        let colIndex = 0;
+        for (let i = 0; i < cellPosInRow; i++) {
+          const sibling = rowNode.child(i);
+          colIndex += sibling.attrs.colspan || 1;
+        }
+
+        const rawAlign = node.attrs['data-align'];
+        const align: 'left' | 'center' | 'right' =
+          rawAlign === 'center' || rawAlign === 'right' ? rawAlign : 'left';
+
+        return { colIndex, align };
+      }
+    }
+    return null;
+  };
   useEffect(() => {
     if (!editor) return;
 
@@ -715,6 +825,12 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
         setTableWidth(attrs['data-width'] || '100%');
         setTableTextFlow(attrs['data-text-flow'] === 'wrap' ? 'wrap' : 'below');
         setTableFirstColWidth(attrs['data-first-col-width'] || 'auto');
+        setTableCaption(attrs['data-caption'] || '');
+
+        const colInfo = getActiveColumnIndexAndAlign();
+        if (colInfo) {
+          setColumnAlign(colInfo.align);
+        }
       }
     };
 
@@ -788,7 +904,8 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
   const syncActiveTableDomAttrs = (
     width: string,
     textFlow: 'wrap' | 'below',
-    firstColWidth: string
+    firstColWidth: string,
+    caption: string
   ) => {
     if (!editor) return;
     const { $from } = editor.state.selection;
@@ -801,6 +918,7 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
           tableEl.setAttribute('data-width', width);
           tableEl.setAttribute('data-text-flow', textFlow);
           tableEl.setAttribute('data-first-col-width', firstColWidth);
+          tableEl.setAttribute('data-caption', caption);
         }
         break;
       }
@@ -818,7 +936,7 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
         'data-text-flow': nextFlow,
       })
       .run();
-    syncActiveTableDomAttrs(newWidth, nextFlow, tableFirstColWidth);
+    syncActiveTableDomAttrs(newWidth, nextFlow, tableFirstColWidth, tableCaption);
 
     setTableWidth(newWidth);
     setTableTextFlow(nextFlow);
@@ -836,7 +954,7 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
         'data-text-flow': newFlow,
       })
       .run();
-    syncActiveTableDomAttrs(nextWidth, newFlow, tableFirstColWidth);
+    syncActiveTableDomAttrs(nextWidth, newFlow, tableFirstColWidth, tableCaption);
 
     setTableWidth(nextWidth);
     setTableTextFlow(newFlow);
@@ -1216,6 +1334,46 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
                 <option value="15%">15%</option>
                 <option value="20%">20%</option>
               </select>
+            </label>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
+              <span>Kolom-uitlijning:</span>
+              <select
+                value={columnAlign}
+                onChange={(e) => handleChangeColumnAlign(e.target.value as 'left' | 'center' | 'right')}
+                style={{
+                  padding: '2px 6px',
+                  background: '#ffffff',
+                  border: '1px solid #7dd3fc',
+                  borderRadius: '4px',
+                  color: '#0369a1',
+                  fontSize: '0.8rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <option value="left">Links</option>
+                <option value="center">Midden</option>
+                <option value="right">Rechts</option>
+              </select>
+            </label>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
+              <span>Bijschrift:</span>
+              <input
+                type="text"
+                value={tableCaption}
+                onChange={(e) => handleChangeTableCaption(e.target.value)}
+                placeholder="Bijv. Tabel 1 — Overzicht..."
+                style={{
+                  width: '175px',
+                  padding: '2px 6px',
+                  background: '#ffffff',
+                  border: '1px solid #7dd3fc',
+                  borderRadius: '4px',
+                  color: '#0f172a',
+                  fontSize: '0.8rem'
+                }}
+              />
             </label>
 
             <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>

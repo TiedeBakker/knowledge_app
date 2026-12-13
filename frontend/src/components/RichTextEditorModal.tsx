@@ -487,6 +487,63 @@ const CustomParagraph = Paragraph.extend({
   },
 });
 
+const normalizeFontScaleValue = (raw: string): string | null => {
+  const cleaned = raw.trim().replace('%', '').replace(',', '.');
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  if (!Number.isFinite(num) || num <= 0 || num > 1000) return null;
+  return `${num}%`;
+};
+
+const FontScale = Node.create({
+  name: 'fontScale',
+  group: 'inline',
+  inline: true,
+  content: 'inline*',
+
+  addAttributes() {
+    return {
+      fontSize: {
+        default: '100%',
+        parseHTML: (element: HTMLElement) => {
+          const attrScale = element.getAttribute('data-font-scale');
+          if (attrScale) return normalizeFontScaleValue(attrScale) || '100%';
+          const styleSize = element.style?.fontSize?.trim();
+          if (styleSize && styleSize.endsWith('%')) {
+            return normalizeFontScaleValue(styleSize) || '100%';
+          }
+          return '100%';
+        },
+        renderHTML: (attributes: Record<string, any>) => {
+          const val = attributes.fontSize || '100%';
+          return {
+            'data-font-scale': val,
+            style: `font-size: ${val}; line-height: 1.2;`,
+          };
+        },
+      },
+    };
+  },
+
+  parseHTML() {
+    return [
+      { tag: 'span[data-font-scale]' },
+      {
+        tag: 'span[style]',
+        getAttrs: (node) => {
+          const element = node as HTMLElement;
+          const styleSize = element.style?.fontSize?.trim();
+          return styleSize && styleSize.endsWith('%') ? null : false;
+        },
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['span', HTMLAttributes, 0];
+  },
+});
+
 interface RichTextEditorModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -521,6 +578,82 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
   const [tableFirstColWidth, setTableFirstColWidth] = useState<string>('auto');
   const [tableCaption, setTableCaption] = useState<string>('');
   const [columnAlign, setColumnAlign] = useState<'left' | 'center' | 'right'>('left');
+
+  const [showFontSizeDialog, setShowFontSizeDialog] = useState(false);
+  const [fontScaleInput, setFontScaleInput] = useState<string>('120');
+
+
+  const applyFontScalePercentage = (rawValue: string) => {
+    if (!editor) return;
+    const normalized = normalizeFontScaleValue(rawValue);
+    if (!normalized) return;
+
+    const { state, view } = editor;
+    const { from, to, empty } = state.selection;
+    const nodeType = state.schema.nodes.fontScale;
+    if (!nodeType || empty) return;
+
+    const selectedFragment = state.doc.slice(from, to).content;
+    const wrappedNode = nodeType.create({ fontSize: normalized }, selectedFragment);
+
+    const tr = state.tr.replaceWith(from, to, wrappedNode);
+    view.dispatch(tr);
+    editor.commands.focus();
+    setShowFontSizeDialog(false);
+  };
+  const handleResetFontScaleToStandard = () => {
+    if (!editor) return;
+    const { state, view } = editor;
+    const { from, to, empty } = state.selection;
+    const nodeType = state.schema.nodes.fontScale;
+    if (!nodeType || empty) {
+      setShowFontSizeDialog(false);
+      return;
+    }
+
+    const tr = state.tr;
+    let rangeEnd = to;
+    let changed = true;
+
+    // Herhaal tot er in het bereik geen fontScale-nodes meer over zijn
+    while (changed) {
+      changed = false;
+      let foundTarget: { pos: number; node: any } | null = null;
+
+      tr.doc.nodesBetween(from, rangeEnd, (node, pos) => {
+        if (!foundTarget && node.type === nodeType) {
+          foundTarget = { pos, node };
+          return false;
+        }
+        return true;
+      });
+
+      if (foundTarget) {
+        const { pos, node } = foundTarget;
+        const removedSize = node.nodeSize - node.content.size;
+        tr.replaceWith(pos, pos + node.nodeSize, node.content);
+        rangeEnd = Math.max(from, rangeEnd - removedSize);
+        changed = true;
+      }
+    }
+
+    if (tr.docChanged) {
+      view.dispatch(tr);
+    }
+    editor.commands.focus();
+    setShowFontSizeDialog(false);
+  };
+  const handleFontSizeSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmed = fontScaleInput.trim().toLowerCase();
+    if (trimmed === 'standaard' || trimmed === 'reset' || trimmed === '100' || trimmed === '100%') {
+      if (trimmed === 'standaard' || trimmed === 'reset') {
+        handleResetFontScaleToStandard();
+        return;
+      }
+    }
+    applyFontScalePercentage(fontScaleInput);
+  };
 
   const handleOpenAddImage = () => {
     setEditingImageData(null);
@@ -659,7 +792,6 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
 
     setShowTableDialog(false);
   };
-
   const handleChangeFirstColWidth = (newColWidth: string) => {
     if (!editor) return;
 
@@ -755,6 +887,7 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
       CodeBlock.configure({
         HTMLAttributes: { class: 'report-code-block' },
       }),
+      FontScale,
     ],
     content: initialValue,
     editorProps: {
@@ -1041,6 +1174,19 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
             <button onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} style={buttonStyle(editor.isActive('heading', { level: 2 }))} title="Kop 2"><Heading2 size={16} /></button>
 
             <div style={{ width: '1px', height: '20px', background: '#cbd5e1', margin: '0 4px' }} />
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowFontSizeDialog(!showFontSizeDialog);
+                setShowLinkDialog(false);
+                setShowTableDialog(false);
+              }}
+              style={buttonStyle(editor.isActive('fontScale') || showFontSizeDialog)}
+              title="Lettergrootte relatief aanpassen (%)"
+            >
+              <span style={{ fontSize: '0.78rem', fontWeight: 600 }}>A% Lettergrootte</span>
+            </button>
 
             <button onClick={() => editor.chain().focus().toggleBulletList().run()} style={buttonStyle(editor.isActive('bulletList'))} title="Opsomming"><List size={16} /></button>
             <button onClick={() => editor.chain().focus().toggleOrderedList().run()} style={buttonStyle(editor.isActive('orderedList'))} title="Genummerde lijst"><ListOrdered size={16} /></button>
@@ -1444,6 +1590,91 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
               />
             </div>
           </div>
+        )}
+
+        {showFontSizeDialog && (
+          <form
+            onSubmit={handleFontSizeSubmit}
+            style={{
+              padding: '10px 12px',
+              background: '#f1f5f9',
+              borderBottom: '1px solid #e2e8f0',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: '8px',
+              fontSize: '0.85rem'
+            }}
+          >
+            <label htmlFor="font-scale-input" style={{ fontWeight: 600, color: '#334155' }}>
+              Percentage (bijv. 150 of 85) of &quot;standaard&quot;:
+            </label>
+            <input
+              id="font-scale-input"
+              type="text"
+              autoFocus
+              value={fontScaleInput}
+              onChange={(e) => setFontScaleInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setShowFontSizeDialog(false);
+                }
+              }}
+              placeholder="Bijv. 150 of standaard"
+              style={{
+                width: '150px',
+                padding: '4px 8px',
+                border: '1px solid #cbd5e1',
+                borderRadius: '4px',
+                background: '#ffffff',
+                color: '#0f172a'
+              }}
+            />
+            <button
+              type="submit"
+              style={{
+                padding: '5px 12px',
+                background: '#0284c7',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                fontWeight: 500
+              }}
+            >
+              Toepassen
+            </button>
+            <button
+              type="button"
+              onClick={handleResetFontScaleToStandard}
+              style={{
+                padding: '5px 10px',
+                background: '#ffffff',
+                border: '1px solid #cbd5e1',
+                color: '#334155',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                fontWeight: 500
+              }}
+            >
+              Standaard
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowFontSizeDialog(false)}
+              style={{
+                padding: '5px 10px',
+                background: '#e2e8f0',
+                color: '#334155',
+                border: 'none',
+                borderRadius: '4px',
+                cursor: 'pointer'
+              }}
+            >
+              Sluiten
+            </button>
+          </form>
         )}
 
         {/* Editor gebied */}

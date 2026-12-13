@@ -591,6 +591,17 @@ figure[data-text-flow="wrap"][data-width="33%"] {
   text-align: left;
   margin-top: 0.35rem;
 }
+  /* ==========================================
+   RELATIEVE LETTERGROOTTE (Geneste spans)
+   ========================================== */
+.v2-report-container span[data-font-scale],
+.editable-richtext span[data-font-scale],
+.ProseMirror span[data-font-scale],
+.book-report-wrapper span[data-font-scale],
+.report-content span[data-font-scale],
+span[data-font-scale] {
+  line-height: 1.2;
+}
 
 
         @media print {

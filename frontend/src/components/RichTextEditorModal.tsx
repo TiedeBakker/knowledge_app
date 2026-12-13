@@ -601,48 +601,53 @@ export const RichTextEditorModal: React.FC<RichTextEditorModalProps> = ({
     editor.commands.focus();
     setShowFontSizeDialog(false);
   };
-  const handleResetFontScaleToStandard = () => {
-    if (!editor) return;
-    const { state, view } = editor;
-    const { from, to, empty } = state.selection;
-    const nodeType = state.schema.nodes.fontScale;
-    if (!nodeType || empty) {
-      setShowFontSizeDialog(false);
-      return;
-    }
+interface FontScaleTarget {
+  pos: number;
+  node: any;
+}
 
-    const tr = state.tr;
-    let rangeEnd = to;
-    let changed = true;
-
-    // Herhaal tot er in het bereik geen fontScale-nodes meer over zijn
-    while (changed) {
-      changed = false;
-      let foundTarget: { pos: number; node: any } | null = null;
-
-      tr.doc.nodesBetween(from, rangeEnd, (node, pos) => {
-        if (!foundTarget && node.type === nodeType) {
-          foundTarget = { pos, node };
-          return false;
-        }
-        return true;
-      });
-
-      if (foundTarget) {
-        const { pos, node } = foundTarget;
-        const removedSize = node.nodeSize - node.content.size;
-        tr.replaceWith(pos, pos + node.nodeSize, node.content);
-        rangeEnd = Math.max(from, rangeEnd - removedSize);
-        changed = true;
-      }
-    }
-
-    if (tr.docChanged) {
-      view.dispatch(tr);
-    }
-    editor.commands.focus();
+const handleResetFontScaleToStandard = () => {
+  if (!editor) return;
+  const { state, view } = editor;
+  const { from, to, empty } = state.selection;
+  const nodeType = state.schema.nodes.fontScale;
+  if (!nodeType || empty) {
     setShowFontSizeDialog(false);
-  };
+    return;
+  }
+
+  const tr = state.tr;
+  let rangeEnd = to;
+  let changed = true;
+
+  // Herhaal tot er in het bereik geen fontScale-nodes meer over zijn
+  while (changed) {
+    changed = false;
+    let foundTarget: FontScaleTarget | null = null;
+
+    tr.doc.nodesBetween(from, rangeEnd, (node, pos) => {
+      if (!foundTarget && node.type === nodeType) {
+        foundTarget = { pos, node };
+        return false;
+      }
+      return true;
+    });
+
+    if (foundTarget) {
+      const target: FontScaleTarget = foundTarget;
+      const removedSize: number = target.node.nodeSize - target.node.content.size;
+      tr.replaceWith(target.pos, target.pos + target.node.nodeSize, target.node.content);
+      rangeEnd = Math.max(from, rangeEnd - removedSize);
+      changed = true;
+    }
+  }
+
+  if (tr.docChanged) {
+    view.dispatch(tr);
+  }
+  editor.commands.focus();
+  setShowFontSizeDialog(false);
+};
   const handleFontSizeSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmed = fontScaleInput.trim().toLowerCase();
